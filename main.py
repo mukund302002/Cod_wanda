@@ -17,19 +17,20 @@ def get_llm(model_name, cache_dir="llm_weights"):
     model = AutoModelForCausalLM.from_pretrained(
         model_name, 
         torch_dtype=torch.float16, 
-        cache_dir=cache_dir, 
         low_cpu_mem_usage=True, 
         device_map="auto"
     )
-
-    model.seqlen = model.config.max_position_embeddings 
+    #Mukund (seq_len: model.config.max_position_embeddings(4096) to 1024)
+    # model.seqlen = model.config.max_position_embeddings 
+    model.seqlen = 256 # or smaller, before calling prepare_calibration_input
+    print(f"Model max sequence length: {model.seqlen}")
     return model
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model', type=str, help='LLaMA model')
     parser.add_argument('--seed', type=int, default=0, help='Seed for sampling the calibration data.')
-    parser.add_argument('--nsamples', type=int, default=128, help='Number of calibration samples.')
+    parser.add_argument('--nsamples', type=int, default=8, help='Number of calibration samples.')
     parser.add_argument('--sparsity_ratio', type=float, default=0, help='Sparsity level')
     parser.add_argument("--sparsity_type", type=str, choices=["unstructured", "4:8", "2:4"])
     parser.add_argument("--prune_method", type=str, choices=["magnitude", "wanda", "sparsegpt", 
@@ -56,7 +57,8 @@ def main():
     print(f"loading llm model {args.model}")
     model = get_llm(args.model, args.cache_dir)
     model.eval()
-    tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=False)
+    tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True)
+    print("tokenizer loaded", tokenizer.model_max_length)
 
     device = torch.device("cuda:0")
     if "30b" in args.model or "65b" in args.model: # for 30b and 65b we use device_map to load onto multiple A6000 GPUs, thus the processing here.
